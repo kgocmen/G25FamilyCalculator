@@ -622,6 +622,11 @@ const convergeControl = (selector) => {
   return entry.children.find((child) => child.className === 'row-conversion-actions').children
     .find((child) => child.textContent === 'Converge');
 };
+const saveControl = (selector) => {
+  const entry = document.querySelector(selector).children[0];
+  return entry.children.find((child) => child.className === 'row-conversion-actions').children
+    .find((child) => child.textContent === 'Save' || child.textContent === 'Saved');
+};
 const g25Input = [0.08, ...Array(24).fill(0)];
 api.state.mode = 1;
 api.state.single = { label: 'Conversion sample', values: g25Input, source: 'pasted' };
@@ -736,4 +741,73 @@ savedCustom = JSON.parse(storage.get('g25-temporary-custom-references'));
 assert.deepEqual(savedCustom.find((entry) => entry[1] === firstRaw.label),
   ['modern', firstRaw.label, ...revisedRaw.values]);
 assert.equal(savedCustom.filter((entry) => entry[1] === firstRaw.label).length, 1);
+
+const originalToIllustrative = window.G25Illustrative.toIllustrative;
+const originalToG25 = window.G25Illustrative.convert;
+window.G25Illustrative.toIllustrative = (values) => values.slice();
+window.G25Illustrative.convert = (values) => values.map((value) => value * value);
+api.state.single = { label: 'Round-trip check',
+  values: [0.9, ...Array(24).fill(0)], source: 'pasted' };
+api.render();
+convergeControl('#single-row').listeners.click();
+assert.ok(Math.abs(api.state.single.values[0] - 0.9) < 1e-12,
+  'keep the input with the smallest round-trip change even if nearest distance improves');
+assert.equal(convergeControl('#single-row').disabled, true);
+window.G25Illustrative.toIllustrative = originalToIllustrative;
+window.G25Illustrative.convert = originalToG25;
+
+api.state.single = { label: 'Saved modern', values: g25Input, source: 'pasted' };
+api.render();
+assert.equal(saveControl('#single-row').textContent, 'Save');
+saveControl('#single-row').listeners.click();
+assert.equal(api.state.illustrativeSpace, 'g25');
+assert.deepEqual(Array.from(api.state.single.values), g25Input);
+assert.equal(saveControl('#single-row').disabled, true);
+let storedRows = JSON.parse(storage.get('g25-temporary-custom-references'));
+let storedNative = new Map(JSON.parse(storage.get('g25-temporary-custom-illustrative-values')));
+assert.deepEqual(storedRows.find((entry) => entry[1] === 'Saved modern'),
+  ['modern', 'Saved modern', ...g25Input]);
+assert.deepEqual(storedNative.get(JSON.stringify(['modern', 'Saved modern'])),
+  window.G25Illustrative.toIllustrative(g25Input));
+
+document.querySelector('#illustrative-space').listeners.change({ currentTarget: { value: 'illustrative' } });
+const illustrativeInput = [0.02, ...Array(24).fill(0)];
+api.state.single = { label: 'Saved ancient', category: 'ancient',
+  values: illustrativeInput, source: 'pasted' };
+api.render();
+saveControl('#single-row').listeners.click();
+const savedG25 = window.G25Illustrative.convert(illustrativeInput);
+assert.equal(api.state.illustrativeSpace, 'illustrative');
+storedRows = JSON.parse(storage.get('g25-temporary-custom-references'));
+storedNative = new Map(JSON.parse(storage.get('g25-temporary-custom-illustrative-values')));
+assert.deepEqual(storedRows.find((entry) => entry[1] === 'Saved ancient'),
+  ['ancient', 'Saved ancient', ...savedG25]);
+assert.deepEqual(storedNative.get(JSON.stringify(['ancient', 'Saved ancient'])), illustrativeInput);
+assert.deepEqual(Array.from(api.state.single.values), illustrativeInput);
+
+document.querySelector('#illustrative-space').listeners.change({ currentTarget: { value: 'g25' } });
+document.querySelector('#custom-toggle').listeners.change({ currentTarget: { checked: true } });
+const replacement = [0.2, ...Array(24).fill(0)];
+api.state.single = { label: 'Low', category: 'modern', values: replacement, source: 'pasted' };
+api.render();
+assert.equal(saveControl('#single-row').disabled, true);
+const customCountBefore = JSON.parse(storage.get('g25-temporary-custom-references')).length;
+saveControl('#single-row').listeners.click();
+assert.equal(JSON.parse(storage.get('g25-temporary-custom-references')).length, customCountBefore);
+const lowRows = api.activeReferenceRows().filter((entry) => entry[0] === 'modern' && entry[1] === 'Low');
+assert.equal(lowRows.length, 1);
+assert.deepEqual(Array.from(lowRows[0].slice(2)), Array(25).fill(0));
+api.state.single = { label: 'saved MODERN', values: replacement, source: 'pasted' };
+api.render();
+assert.equal(saveControl('#single-row').disabled, true);
+api.state.mode = 0;
+api.state.compare[0] = { label: 'Compare save', values: g25Input, source: 'pasted' };
+api.render();
+assert.equal(saveControl('#compare-rows').textContent, 'Save');
+saveControl('#compare-rows').listeners.click();
+assert.equal(api.state.illustrativeSpace, 'g25');
+assert.deepEqual(Array.from(api.state.compare[0].values), g25Input);
+storedRows = JSON.parse(storage.get('g25-temporary-custom-references'));
+assert.deepEqual(storedRows.find((entry) => entry[1] === 'Compare save'),
+  ['modern', 'Compare save', ...g25Input]);
 });

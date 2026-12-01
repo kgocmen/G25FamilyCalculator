@@ -5,6 +5,9 @@
   const turkishReferences = window.G25_TURKISH_REFERENCES || [];
   const illustrativeReferences = window.G25_ILLUSTRATIVE_REFERENCES || [];
   const illustrativeNativeReferences = window.G25_ILLUSTRATIVE_NATIVE_REFERENCES || [];
+  const referenceNames = new Set([...globalReferences, ...turkishReferences,
+    ...illustrativeReferences, ...illustrativeNativeReferences]
+    .map((row) => row[1].trim().toLowerCase()));
   const modernPcas = window.G25_TURKISH_MODERN_PCAS || [];
   const globalModernPcas = window.G25_MODERN_PCAS || [];
   const turkishMixedPca = window.G25_TURKISH_MODERN_MIXED_PCA || null;
@@ -313,7 +316,7 @@
 
   function convergeInput(target, item) {
     if (item.convergenceApplied) return;
-    const maxCycles = 512;
+    const maxCycles = 4096;
     const candidates = core.excludeTargetReferences(allowedReferences(activeReferenceRows()), [item]);
     if (!candidates.length) return;
     const vectors = candidates.map((row) => row.slice(2));
@@ -337,16 +340,24 @@
     const roundTrip = (values) => second(first(values));
     let values = item.values;
     let distance = nearestDistance(values);
-    let rounds = 0;
-    for (; rounds < maxCycles; rounds += 1) {
+    let bestValues = values;
+    let bestChange = Infinity;
+    let bestRound = 0;
+    for (let cycle = 0; cycle <= maxCycles; cycle += 1) {
       const candidate = roundTrip(values);
+      const change = Math.max(...candidate.map((value, index) => Math.abs(value - values[index])));
+      if (change >= bestChange - 1e-12) break;
+      bestValues = values;
+      bestChange = change;
+      bestRound = cycle;
+      if (change <= 1e-8 || cycle === maxCycles) break;
       const nextDistance = nearestDistance(candidate);
-      if (nextDistance > distance + 1e-9 || distance - nextDistance <= 1e-9) break;
+      if (nextDistance > distance + 1e-9) break;
       values = candidate;
       distance = nextDistance;
     }
-    const converged = { ...item, values, spaces: { [currentCoordinateSpace]: values },
-      source: item.source === "reference" && rounds ? "converted" : item.source,
+    const converged = { ...item, values: bestValues, spaces: { [currentCoordinateSpace]: bestValues },
+      source: item.source === "reference" && bestRound ? "converted" : item.source,
       convergenceApplied: true };
     if (target.type === "single") state.single = converged;
     else if (target.type === "compare") state.compare[target.index] = converged;
@@ -683,6 +694,29 @@
     $("#custom-convert").disabled = false;
     status.textContent = `Added ${added.length} custom ${added.length === 1 ? "reference" : "references"}.`;
     refreshBlacklist();
+  }
+
+  function inputCustomCategory(item) {
+    return item.category === "ancient" || item.category === "medieval" ? "ancient" : "modern";
+  }
+
+  function inputNameIsUnique(item) {
+    const name = item.label.trim().toLowerCase();
+    return Boolean(name) && name !== "pasted_sample" && !referenceNames.has(name) &&
+      ![...customReferences.values()].some((row) => row[1].trim().toLowerCase() === name);
+  }
+
+  function saveInputToCustom(item) {
+    if (!inputNameIsUnique(item)) return;
+    const illustrative = usesIllustrativeSpace();
+    const g25Values = illustrative ? window.G25Illustrative.convert(item.values) : item.values.slice();
+    const nativeValues = illustrative ? item.values.slice() : window.G25Illustrative.toIllustrative(item.values);
+    const row = [inputCustomCategory(item), item.label, ...g25Values];
+    const key = populationKey(row);
+    customReferences.set(key, row);
+    customNativeValues.set(key, nativeValues);
+    persistCustomReferences();
+    render();
   }
 
   function convertCustomReferences() {
@@ -1276,8 +1310,14 @@
       converge.disabled = Boolean(item.convergenceApplied || !references.length);
       converge.title = item.convergenceApplied ? "Convergence already applied"
         : !references.length ? "No reference populations available"
-          : "Apply up to 512 conversion cycles while the closest fit improves";
-      controls.append(convert, converge);
+          : "Keep the best round-trip convergence while the closest fit does not worsen";
+      const uniqueName = inputNameIsUnique(item);
+      const save = makeButton("Save", () => saveInputToCustom(item));
+      save.disabled = !uniqueName;
+      save.title = uniqueName
+        ? `Save as a ${inputCustomCategory(item)} custom population in both coordinate spaces`
+        : "This name already exists. Paste the input with a unique name to save it.";
+      controls.append(convert, converge, save);
       entry.append(controls);
     }
     return entry;
