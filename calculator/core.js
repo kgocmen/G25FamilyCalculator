@@ -288,10 +288,6 @@
     const missing = ancestors.map((ancestor, index) => ancestor ? -1 : index).filter((index) => index >= 0);
     if (!offspring || missing.length !== 1) throw new Error("Fill the child and leave exactly one ancestor blank.");
     const weights = ancestorWeights(ancestors.length, male);
-    if (weights.every((weight) => weight === weights[0])) {
-      return `${ancestors.length}*${offspring.label}${ancestors.filter(Boolean)
-        .map((ancestor) => `-${ancestor.label}`).join("")}`;
-    }
     return `(${resultLabel(offspring, ancestors, male)})/${weights[missing[0]]}`;
   }
 

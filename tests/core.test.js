@@ -170,7 +170,7 @@ for (const count of [2, 4, 8, 16]) {
     assert.deepEqual(recovered.inferred, ancestors[count - 1].values);
     assert.deepEqual(recovered.values, Array(25).fill(count / count));
     assert.equal(missingAncestorLabel(person("Child", expected), withGap),
-      `${count}*Child${ancestors.slice(0, -1).map((ancestor) => `-${ancestor.label}`).join("")}`);
+      `(Child${ancestors.slice(0, -1).map((ancestor) => `-${1 / count}*${ancestor.label}`).join("")})/${1 / count}`);
 
     withGap[0] = null;
     const combined = calculate(person("Child", expected), withGap);
@@ -296,7 +296,7 @@ test("a selected ancestor is inferred from offspring and all other ancestors", (
 
   const ancestorComparison = calculateComparison(offspring, ancestors, 2);
   assert.equal(ancestorComparison.actual.label, "C");
-  assert.equal(ancestorComparison.calculated.label, "4*Child-A-B-D");
+  assert.equal(ancestorComparison.calculated.label, "(Child-0.25*A-0.25*B-0.25*D)/0.25");
   assert.deepEqual(ancestorComparison.calculated.values, Array(25).fill(4));
   assert.ok(ancestorComparison.distance > childComparison.distance);
 });
@@ -304,7 +304,7 @@ test("a selected ancestor is inferred from offspring and all other ancestors", (
 test("selected ancestor comparison works with 8 slots", () => {
   const ancestors = Array.from({ length: 8 }, (_, index) => person(`A${index + 1}`, index + 1));
   const comparison = calculateComparison(person("Child", 4.5), ancestors, 7);
-  assert.equal(comparison.calculated.label.startsWith("8*Child-A1-A2"), true);
+  assert.equal(comparison.calculated.label.startsWith("(Child-0.125*A1-0.125*A2"), true);
   assert.deepEqual(comparison.calculated.values, Array(25).fill(8));
   assert.equal(comparison.distance, 0);
 });
@@ -312,7 +312,7 @@ test("selected ancestor comparison works with 8 slots", () => {
 test("cached 16 ancestor pages remain compatible during the transition", () => {
   const ancestors = Array.from({ length: 16 }, (_, index) => person(`A${index + 1}`, index + 1));
   const comparison = calculateComparison(person("Child", 8.5), ancestors, 15);
-  assert.equal(comparison.calculated.label.startsWith("16*Child-A1-A2"), true);
+  assert.equal(comparison.calculated.label.startsWith("(Child-0.0625*A1-0.0625*A2"), true);
   assert.deepEqual(comparison.calculated.values, Array(25).fill(16));
   assert.equal(comparison.distance, 0);
 });

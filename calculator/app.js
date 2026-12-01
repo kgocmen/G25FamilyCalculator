@@ -1493,11 +1493,12 @@
       if (count === 1) {
         const missingIndex = result.missing[0];
         message = `Missing ${names[mode][missingIndex].toLowerCase()} calculated.`;
-        output = core.formatLine(core.missingAncestorLabel(state.offspring, ancestors, male), result.inferred, coordinatePrecision());
       } else {
         message = `Combined average of ${count} missing ancestors.`;
-        output = core.formatLine(core.resultLabel(state.offspring, ancestors, male), result.combined, coordinatePrecision());
       }
+      const label = count === 1 ? core.missingAncestorLabel(state.offspring, ancestors, male)
+        : core.resultLabel(state.offspring, ancestors, male);
+      output = core.formatLine(label, result.combined, coordinatePrecision());
     } else if (state.offspring) {
       message = "Add an ancestor.";
     } else {
@@ -1520,12 +1521,7 @@
     toneG25Distance(comparisonText, targetComparison?.distance);
 
     let methodNote;
-    if (result.kind === "residual" && result.missing.length === 1) {
-      const missingIndex = result.missing[0];
-      methodNote = male
-        ? `Calculated ${names[mode][missingIndex].toLowerCase()} = (child − each known ancestor's weighted contribution) / ${weights[missingIndex]}.`
-        : `Calculated ${names[mode][missingIndex].toLowerCase()} = ${mode} × child − the other ${mode - 1} ancestors.`;
-    } else if (male && targetComparison && selectedIndex !== null) {
+    if (male && targetComparison && selectedIndex !== null) {
       const otherContributions = names[mode]
         .map((name, index) => index === selectedIndex ? null : `${weights[index]} × ${name.toLowerCase()}`)
         .filter(Boolean).join(" − ");
