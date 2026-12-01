@@ -604,4 +604,103 @@ lastWorker.onmessage({ data: { requestId: lastWorker.data.requestId,
   result: window.G25Clusters.clusterSeries(lastWorker.data.rows) } });
 assert.equal(document.querySelector('#visualise-cluster-control').hidden, false);
 assert.match(plot.children[0]['aria-label'], /Only use references in \d+ clusters?/);
+
+document.querySelector('#blacklist-clear').listeners.click();
+document.querySelector('#whitelist-clear').listeners.click();
+document.querySelector('#custom-toggle').listeners.change({ currentTarget: { checked: false } });
+api.state.illustrative = false;
+api.state.turkish = false;
+const convertControl = (selector) => {
+  const entry = document.querySelector(selector).children[0];
+  return entry.children.find((child) => child.className === 'row-conversion-actions').children
+    .find((child) => child.textContent === 'Convert');
+};
+const convergeControl = (selector) => {
+  const entry = document.querySelector(selector).children[0];
+  return entry.children.find((child) => child.className === 'row-conversion-actions').children
+    .find((child) => child.textContent === 'Converge');
+};
+const g25Input = [0.08, ...Array(24).fill(0)];
+api.state.mode = 1;
+api.state.single = { label: 'Conversion sample', values: g25Input, source: 'pasted' };
+api.render();
+const g25References = api.activeReferenceRows();
+assert.equal(document.querySelector('#single-row').children[0].children[0].className, 'person-row');
+assert.equal(document.querySelector('#single-row').children[0].children[1].className, 'row-conversion-actions');
+assert.equal(convergeControl('#single-row').disabled, false);
+convertControl('#single-row').listeners.click();
+const nativeInput = window.G25Illustrative.toIllustrative(g25Input);
+assert.equal(api.state.illustrativeSpace, 'illustrative');
+assert.equal(document.querySelector('#illustrative-space').value, 'illustrative');
+assert.deepEqual(Array.from(api.state.single.values), nativeInput);
+assert.deepEqual(Array.from(api.activeReferenceRows()[0].slice(2)),
+  window.G25Illustrative.toIllustrative(g25References[0].slice(2)));
+assert.deepEqual(Array.from(lastWorker.data.target.values), nativeInput);
+convertControl('#single-row').listeners.click();
+assert.equal(api.state.illustrativeSpace, 'g25');
+const roundTripInput = window.G25Illustrative.convert(nativeInput);
+assert.ok(core.distance(roundTripInput, Array(25).fill(0)) <
+  core.distance(g25Input, Array(25).fill(0)));
+assert.deepEqual(Array.from(api.state.single.values), roundTripInput);
+convertControl('#single-row').listeners.click();
+assert.deepEqual(Array.from(api.state.single.values),
+  window.G25Illustrative.toIllustrative(roundTripInput));
+convertControl('#single-row').listeners.click();
+const secondRoundTrip = window.G25Illustrative.convert(
+  window.G25Illustrative.toIllustrative(roundTripInput));
+assert.ok(core.distance(secondRoundTrip, Array(25).fill(0)) <
+  core.distance(roundTripInput, Array(25).fill(0)));
+assert.deepEqual(Array.from(api.state.single.values), secondRoundTrip);
+
+api.state.mode = 0;
+api.state.compare = [{ label: 'A', values: nativeInput, source: 'pasted' },
+  { label: 'B', values: nativeInput, source: 'pasted' }];
+api.render();
+const compareInput = api.state.compare[0].values.slice();
+convertControl('#compare-rows').listeners.click();
+assert.equal(api.state.illustrativeSpace, 'illustrative');
+assert.deepEqual(Array.from(api.state.compare[0].values),
+  window.G25Illustrative.toIllustrative(compareInput));
+assert.deepEqual(Array.from(api.state.compare[1].values),
+  window.G25Illustrative.toIllustrative(nativeInput));
+const otherCompareValues = api.state.compare[1].values.slice();
+convergeControl('#compare-rows').listeners.click();
+assert.deepEqual(Array.from(api.state.compare[1].values), otherCompareValues);
+assert.equal(convergeControl('#compare-rows').disabled, true);
+api.state.mode = 2;
+api.state.offspring = { label: 'Child', values: nativeInput, source: 'pasted' };
+api.state.slots[2] = [{ label: 'Parent', values: nativeInput, source: 'pasted' }, null];
+api.render();
+assert.ok(convertControl('#offspring-row'));
+convertControl('#ancestor-rows').listeners.click();
+assert.equal(api.state.illustrativeSpace, 'g25');
+assert.deepEqual(Array.from(api.state.offspring.values),
+  window.G25Illustrative.convert(nativeInput));
+assert.deepEqual(Array.from(api.state.slots[2][0].values),
+  window.G25Illustrative.convert(nativeInput));
+
+api.state.mode = 1;
+const divergentInput = Array(25).fill(0.99);
+api.state.single = { label: 'Divergent sample', values: divergentInput, source: 'pasted' };
+api.render();
+convertControl('#single-row').listeners.click();
+convertControl('#single-row').listeners.click();
+assert.equal(api.state.illustrativeSpace, 'g25');
+assert.deepEqual(Array.from(api.state.single.values), divergentInput);
+convergeControl('#single-row').listeners.click();
+assert.deepEqual(Array.from(api.state.single.values), divergentInput);
+assert.equal(convergeControl('#single-row').disabled, true);
+
+api.state.single = { label: 'Converge sample', values: g25Input, source: 'pasted' };
+api.render();
+convergeControl('#single-row').listeners.click();
+const convergedValues = api.state.single.values.slice();
+assert.equal(api.state.illustrativeSpace, 'g25');
+assert.ok(core.distance(convergedValues, Array(25).fill(0)) <
+  core.distance(g25Input, Array(25).fill(0)));
+assert.equal(convergeControl('#single-row').disabled, true);
+convergeControl('#single-row').listeners.click();
+assert.deepEqual(Array.from(api.state.single.values), convergedValues);
+convertControl('#single-row').listeners.click();
+assert.equal(convergeControl('#single-row').disabled, true);
 });

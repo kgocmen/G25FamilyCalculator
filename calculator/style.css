@@ -76,6 +76,7 @@ p { margin: 0; }
 .group-label { display: flex; justify-content: space-between; gap: 12px; color: #57718a; font-size: 11px; font-weight: 800; letter-spacing: .1em; margin: 0 0 9px; }
 .ancestor-label { margin-top: 24px; }
 .ancestor-rows { display: grid; gap: 8px; }
+.person-entry { min-width: 0; }
 .person-row { min-height: 66px; display: grid; grid-template-columns: 175px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid #e0e6ec; border-radius: 10px; background: #fff; }
 .person-row.selectable { cursor: pointer; }
 .person-row.selectable:hover { border-color: #77b5c9; }
@@ -90,6 +91,10 @@ p { margin: 0; }
 .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .row-actions button, .text-button { border: 0; background: transparent; color: #176d8a; font-size: 12px; font-weight: 700; padding: 7px 5px; }
 .row-actions button:hover, .text-button:hover { text-decoration: underline; }
+.row-conversion-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 5px 4px 0; }
+.row-conversion-actions button { border: 0; background: transparent; color: #176d8a; font-size: 12px; font-weight: 700; padding: 5px; cursor: pointer; }
+.row-conversion-actions button:hover:not(:disabled) { text-decoration: underline; }
+.row-conversion-actions button:disabled { color: #9aa9b6; cursor: default; }
 .primary-button { border: 0; border-radius: 9px; background: #176e8d; color: white; font-weight: 750; padding: 11px 16px; white-space: nowrap; }
 .primary-button:not(:disabled):hover { background: #0e5873; }
 #result-line { display: block; width: 100%; max-width: 100%; min-width: 0; margin-top: 18px; border: 1px solid #d3dfe8; border-radius: 10px; background: #f8fafc; color: #173c50; resize: vertical; padding: 14px; font: 13px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; word-break: break-all; }

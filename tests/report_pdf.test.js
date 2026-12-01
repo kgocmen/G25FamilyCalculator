@@ -44,6 +44,19 @@ test("PDF report includes requested sections in order and no four-way section", 
   assert.equal(health.find((entry) => entry.title?.includes("rs505922")).flag, "plain");
 });
 
+test("PDF two-way fits list the larger percentage first", () => {
+  const fit = { distance: 0.8, parts: [
+    { label: "Smaller_share", weight: 0.35 }, { label: "Larger_share", weight: 0.65 },
+  ] };
+  const report = buildAnalyseReport({ target: { label: "Sample", values: Array(25).fill(0) },
+    analysisFits: { relaxedModern: [fit], strictModern: [fit] } });
+  for (const section of report.sections.filter(({ title }) => title.includes("two-way fits"))) {
+    if (!section.entries[0].g25Distance) continue;
+    assert.match(section.entries[0].text, /65\.0% Larger share \+ 35\.0% Smaller share/);
+  }
+  assert.deepEqual(fit.parts.map(({ label }) => label), ["Smaller_share", "Larger_share"]);
+});
+
 test("PDF G25 row preserves the selected calculation method", () => {
   const report = buildReport({ sample: "Sample", results: {}, g25: Array(25).fill(0.02),
     g25Label: "Sample_kgocmen_scaled", health: null });

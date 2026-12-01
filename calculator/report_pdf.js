@@ -15,7 +15,7 @@
   }
 
   function formatFit(fit) {
-    return `${fit.distance.toFixed(3)} · ${fit.parts.map((part) =>
+    return `${fit.distance.toFixed(3)} · ${[...fit.parts].sort((a, b) => b.weight - a.weight).map((part) =>
       `${(part.weight * 100).toFixed(1)}% ${part.label.replaceAll("_", " ")}`).join(" + ")}`;
   }
 

@@ -202,16 +202,23 @@
   }
 
   let currentCoordinateSpace = "g25";
+  let conversionCheckpoint = null;
 
-  function syncCoordinateSpace() {
+  function syncCoordinateSpace(forceCurrentValues = false) {
     const nextSpace = usesIllustrativeSpace() ? "illustrative" : "g25";
     if (nextSpace === currentCoordinateSpace) return;
+    if (!forceCurrentValues) conversionCheckpoint = null;
     const convert = nextSpace === "illustrative"
       ? window.G25Illustrative.toIllustrative : window.G25Illustrative.convert;
-    const nextReferences = new Map(activeReferenceRows().map((row) =>
+    const nextReferences = forceCurrentValues ? null : new Map(activeReferenceRows().map((row) =>
       [populationKey(row), row]));
     const change = (item) => {
       if (!item) return item;
+      if (forceCurrentValues) {
+        const values = convert(item.values);
+        return { ...item, values, spaces: { [nextSpace]: values },
+          source: item.source === "reference" ? "converted" : item.source };
+      }
       if (item.source === "reference") {
         const row = nextReferences.get(populationKey(item));
         if (row) return { ...item, values: row.slice(2) };
@@ -226,6 +233,127 @@
     state.offspring = change(state.offspring);
     for (const mode of [2, 4, 8]) state.slots[mode] = state.slots[mode].map(change);
     currentCoordinateSpace = nextSpace;
+  }
+
+  function cloneConversionItem(item) {
+    if (!item) return item;
+    const spaces = item.spaces && Object.fromEntries(Object.entries(item.spaces)
+      .map(([space, values]) => [space, values.slice()]));
+    return { ...item, values: item.values.slice(), ...(spaces ? { spaces } : {}) };
+  }
+
+  function conversionInputs() {
+    return { single: cloneConversionItem(state.single),
+      compare: state.compare.map(cloneConversionItem),
+      offspring: cloneConversionItem(state.offspring),
+      slots: Object.fromEntries([2, 4, 8].map((mode) =>
+        [mode, state.slots[mode].map(cloneConversionItem)])) };
+  }
+
+  function restoreConversionInputs(snapshot) {
+    state.single = snapshot.single;
+    state.compare = snapshot.compare;
+    state.offspring = snapshot.offspring;
+    for (const mode of [2, 4, 8]) state.slots[mode] = snapshot.slots[mode];
+  }
+
+  function conversionItem(snapshot, target) {
+    if (target.type === "single") return snapshot.single;
+    if (target.type === "compare") return snapshot.compare[target.index];
+    if (target.type === "offspring") return snapshot.offspring;
+    return snapshot.slots[state.mode][target.index];
+  }
+
+  function conversionFingerprint() {
+    const identity = (item) => item && [item.label, item.category, item.source, item.values];
+    return JSON.stringify([identity(state.single), state.compare.map(identity),
+      identity(state.offspring), ...[2, 4, 8].map((mode) => state.slots[mode].map(identity))]);
+  }
+
+  function nearestConversionDistance(item, rows) {
+    return rows.length ? core.nearestMatches(item, rows, 1)[0].distance : Infinity;
+  }
+
+  function convertInput(target, item) {
+    const destination = usesIllustrativeSpace() ? "g25" : "illustrative";
+    const targetKey = `${state.mode}:${target.type}:${target.index ?? ""}`;
+    const pending = conversionCheckpoint?.targetKey === targetKey &&
+      conversionCheckpoint.fingerprint === conversionFingerprint() &&
+      destination === conversionCheckpoint.space;
+    if (pending) {
+      const previousSpace = state.illustrativeSpace;
+      state.illustrativeSpace = destination;
+      const rows = allowedReferences(activeReferenceRows());
+      state.illustrativeSpace = previousSpace;
+      const original = conversionItem(conversionCheckpoint.inputs, target);
+      const convert = destination === "g25"
+        ? window.G25Illustrative.convert : window.G25Illustrative.toIllustrative;
+      const candidate = { ...item, values: convert(item.values) };
+      const candidates = core.excludeTargetReferences(rows, [original, candidate]);
+      const originalDistance = nearestConversionDistance(original, candidates);
+      const candidateDistance = nearestConversionDistance(candidate, candidates);
+      if (candidateDistance > originalDistance + 1e-9) {
+        restoreConversionInputs(conversionCheckpoint.inputs);
+        state.illustrativeSpace = destination;
+        currentCoordinateSpace = destination;
+        conversionCheckpoint = null;
+        render();
+        return;
+      }
+      conversionCheckpoint = null;
+    } else {
+      conversionCheckpoint = { targetKey, space: currentCoordinateSpace,
+        inputs: conversionInputs(), fingerprint: null };
+    }
+    state.illustrativeSpace = destination;
+    syncCoordinateSpace(true);
+    if (conversionCheckpoint) conversionCheckpoint.fingerprint = conversionFingerprint();
+    render();
+  }
+
+  function convergeInput(target, item) {
+    if (item.convergenceApplied) return;
+    const maxCycles = 512;
+    const candidates = core.excludeTargetReferences(allowedReferences(activeReferenceRows()), [item]);
+    if (!candidates.length) return;
+    const vectors = candidates.map((row) => row.slice(2));
+    const nearestDistance = (values) => {
+      let best = Infinity;
+      for (const reference of vectors) {
+        let squared = 0;
+        for (let index = 0; index < 25; index += 1) {
+          const difference = values[index] - reference[index];
+          squared += difference * difference;
+          if (squared >= best) break;
+        }
+        if (squared < best) best = squared;
+      }
+      return Math.sqrt(best) * 100;
+    };
+    const first = usesIllustrativeSpace()
+      ? window.G25Illustrative.convert : window.G25Illustrative.toIllustrative;
+    const second = usesIllustrativeSpace()
+      ? window.G25Illustrative.toIllustrative : window.G25Illustrative.convert;
+    const roundTrip = (values) => second(first(values));
+    let values = item.values;
+    let distance = nearestDistance(values);
+    let rounds = 0;
+    for (; rounds < maxCycles; rounds += 1) {
+      const candidate = roundTrip(values);
+      const nextDistance = nearestDistance(candidate);
+      if (nextDistance > distance + 1e-9 || distance - nextDistance <= 1e-9) break;
+      values = candidate;
+      distance = nextDistance;
+    }
+    const converged = { ...item, values, spaces: { [currentCoordinateSpace]: values },
+      source: item.source === "reference" && rounds ? "converted" : item.source,
+      convergenceApplied: true };
+    if (target.type === "single") state.single = converged;
+    else if (target.type === "compare") state.compare[target.index] = converged;
+    else if (target.type === "offspring") state.offspring = converged;
+    else state.slots[state.mode][target.index] = converged;
+    conversionCheckpoint = null;
+    render();
   }
 
   function baseReferenceRows() {
@@ -1134,7 +1262,25 @@
       }));
     }
     row.append(actions);
-    return row;
+    const entry = document.createElement("div");
+    entry.className = "person-entry";
+    entry.append(row);
+    if (item) {
+      const controls = document.createElement("div");
+      controls.className = "row-conversion-actions";
+      const destination = usesIllustrativeSpace() ? "g25" : "illustrative";
+      const convert = makeButton("Convert", () => convertInput(target, item));
+      convert.title = destination === "g25" ? "Illustrative → G25" : "G25 → Illustrative";
+      convert.setAttribute("aria-label", `Convert ${title} to ${destination === "g25" ? "G25" : "Illustrative"}`);
+      const converge = makeButton("Converge", () => convergeInput(target, item));
+      converge.disabled = Boolean(item.convergenceApplied || !references.length);
+      converge.title = item.convergenceApplied ? "Convergence already applied"
+        : !references.length ? "No reference populations available"
+          : "Apply up to 512 conversion cycles while the closest fit improves";
+      controls.append(convert, converge);
+      entry.append(controls);
+    }
+    return entry;
   }
 
   function render() {
