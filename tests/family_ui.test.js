@@ -35,9 +35,11 @@ const row = (label, value, source='reference') => ({label,values:Array(25).fill(
 const refs=[['modern','Low',...Array(25).fill(0)],['modern','High',...Array(25).fill(1)]];
 let lastWorker;
 let workerCount = 0;
+let rawAnalyse;
 class Worker { constructor(url){this.url=url; lastWorker=this; workerCount++;} postMessage(data){this.data=data;} terminate(){this.terminated=true;} }
 const window={G25Core:core,G25_REFERENCES:refs,
   G25Pca:pca,G25PcaLayout:pcaLayout,
+  G25RawDataUI:{init(callback){rawAnalyse=callback;return {reset(){}};}},
   G25Illustrative:require('../calculator/illustrative.js'),
   G25_ILLUSTRATIVE_REFERENCES:require('../calculator/illustrative_references.js'),
   G25_ILLUSTRATIVE_NATIVE_REFERENCES:require('../calculator/illustrative_native_references.js')};
@@ -703,4 +705,35 @@ convergeControl('#single-row').listeners.click();
 assert.deepEqual(Array.from(api.state.single.values), convergedValues);
 convertControl('#single-row').listeners.click();
 assert.equal(convergeControl('#single-row').disabled, true);
+
+const firstRaw = { label: 'Raw_sample_simulated_scaled',
+  values: [0.03, ...Array(24).fill(0)], source: 'raw-regression' };
+rawAnalyse(firstRaw);
+assert.equal(api.state.mode, 1);
+assert.deepEqual(Array.from(api.state.single.values),
+  window.G25Illustrative.toIllustrative(firstRaw.values));
+let savedCustom = JSON.parse(storage.get('g25-temporary-custom-references'));
+assert.deepEqual(savedCustom.find((entry) => entry[1] === firstRaw.label),
+  ['modern', firstRaw.label, ...firstRaw.values]);
+assert.ok(document.querySelector('#custom-list').children.some((entry) =>
+  entry.children[0].children[0].textContent === firstRaw.label));
+
+const secondRaw = { label: 'Raw_sample_kgocmen_scaled',
+  values: [0.04, ...Array(24).fill(0)], source: 'raw-blend' };
+rawAnalyse([firstRaw, secondRaw]);
+assert.equal(api.state.mode, 0);
+assert.deepEqual(Array.from(api.state.compare[1].values),
+  window.G25Illustrative.toIllustrative(secondRaw.values));
+savedCustom = JSON.parse(storage.get('g25-temporary-custom-references'));
+assert.deepEqual(savedCustom.find((entry) => entry[1] === secondRaw.label),
+  ['modern', secondRaw.label, ...secondRaw.values]);
+assert.equal(savedCustom.filter((entry) => entry[1] === firstRaw.label).length, 1);
+document.querySelector('#illustrative-space').listeners.change({ currentTarget: { value: 'g25' } });
+const revisedRaw = { ...firstRaw, values: [0.05, ...Array(24).fill(0)] };
+rawAnalyse(revisedRaw);
+assert.deepEqual(Array.from(api.state.single.values), revisedRaw.values);
+savedCustom = JSON.parse(storage.get('g25-temporary-custom-references'));
+assert.deepEqual(savedCustom.find((entry) => entry[1] === firstRaw.label),
+  ['modern', firstRaw.label, ...revisedRaw.values]);
+assert.equal(savedCustom.filter((entry) => entry[1] === firstRaw.label).length, 1);
 });

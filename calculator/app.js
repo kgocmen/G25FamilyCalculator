@@ -3997,11 +3997,25 @@
     referenceLabel: activeReferenceLabel(),
   }));
   const rawDataUI = window.G25RawDataUI?.init((sample) => {
+    const profiles = Array.isArray(sample) ? sample : [sample];
+    for (const profile of profiles) {
+      const row = ["modern", profile.label, ...profile.values];
+      const key = populationKey(row);
+      customReferences.set(key, row);
+      customNativeValues.delete(key);
+    }
+    persistCustomReferences();
+    const analysisProfiles = profiles.map((profile) => {
+      const g25Values = profile.values.slice();
+      if (!usesIllustrativeSpace()) return { ...profile, values: g25Values };
+      const values = window.G25Illustrative.toIllustrative(g25Values);
+      return { ...profile, values, spaces: { g25: g25Values, illustrative: values } };
+    });
     if (Array.isArray(sample)) {
-      state.compare = sample;
+      state.compare = analysisProfiles;
       state.mode = 0;
     } else {
-      state.single = sample;
+      state.single = analysisProfiles[0];
       state.mode = 1;
     }
     state.deepAnalysis = false;
