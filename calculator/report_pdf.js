@@ -162,6 +162,52 @@
     return { sample: target.label, title: "Analyse report", sections };
   }
 
+  function buildCompareReport({ a, b, references = [], remainingReferences = references,
+    referenceLabel = "Global references", metricLimit = 10 }) {
+    const prepared = core.prepareMatches(a, b, references);
+    const ranked = core.rankMatches(prepared, 10, metricLimit, 10, true);
+    const label = (value) => value.replaceAll("_", " ");
+    const closestRows = (rows, key) => rows.map((row, index) => ({
+      label: `${index + 1}. ${label(row.label)}${row.category === "target" ? " (other input)" : ""}`,
+      fields: [{ label: "Distance", value: row[key], distance: true }],
+    }));
+    const pool = core.excludeTargetReferences(remainingReferences, [a, b]);
+    const remainingRows = (target, source, sourceName) => !pool.length ? [] : core.visibleRemainingAdmixture(
+      core.summarizeRemainingAdmixture(core.remainingAdmixture(target, source, pool, 5),
+        target, source, pool), pool, [a, b]).map((fit) => ({
+        label: `${fit.percent}% ${sourceName} + ${fit.remainingPercent}% ${label(fit.best.label)}`,
+        fields: [{ label: "Fit", value: fit.best.distance, distance: true }],
+      }));
+    const d3Rows = (rows) => rows.map((row, index) => ({ label: `${index + 1}. ${label(row.label)}`,
+      fields: [{ label: "AC", value: row.ac, distance: true },
+        { label: "BC", value: row.bc, distance: true }, { label: "D3", value: row.d3 }],
+    }));
+    return { sample: `A: ${a.label} · B: ${b.label}`, title: "Compare report", sections: [
+      { title: "Compare · Closest 10", entries: [
+        { type: "line", text: `Reference set: ${referenceLabel}` },
+        { type: "line", text: `A–B distance: ${prepared.between.toFixed(3)}` },
+        { type: "comparisonColumns", columns: [
+          { heading: `A: ${label(a.label)}`, rows: closestRows(ranked.actual, "ac") },
+          { heading: `B: ${label(b.label)}`, rows: closestRows(ranked.calculated, "bc") },
+        ] },
+      ] },
+      { title: "Compare · Best fitting remaining · 5% steps", pageBreakBefore: true, entries: [
+        { type: "comparisonColumns", columns: [
+          { heading: "A ≈ % B + remainder", rows: remainingRows(a, b, "B") },
+          { heading: "B ≈ % A + remainder", rows: remainingRows(b, a, "A") },
+        ] },
+      ] },
+      { title: "Compare · D3", pageBreakBefore: true, entries: [
+        { type: "line", text: `AC and BC distance limit: ${metricLimit.toFixed(3)} · A–B: ${prepared.between.toFixed(3)}` },
+        { type: "line", text: "D3 = (AC − BC) / (AC + BC). Negative values favour A; positive values favour B." },
+        { type: "comparisonColumns", columns: [
+          { heading: "Smallest D3", rows: d3Rows(ranked.smallestD3) },
+          { heading: "Largest D3", rows: d3Rows(ranked.largestD3) },
+        ] },
+      ] },
+    ] };
+  }
+
   function createPdf(report, document = root.document) {
     if (!document?.createElement) throw new Error("PDF export needs a browser canvas.");
     const images = [], selectableRows = [];
@@ -306,6 +352,60 @@
         y += size + 5;
       }
     }
+    function drawComparisonColumns(item) {
+      const width = (PAGE.width - 2 * PAGE.margin - 20) / 2;
+      let size = 8;
+      const layout = () => item.columns.map((column) => {
+        ctx.font = `${size}px Arial, sans-serif`;
+        const heading = wrap(column.heading, width);
+        const rows = (column.rows.length ? column.rows : [{ label: "No matching populations.", fields: [] }])
+          .map((row) => ({ ...row, lines: wrap(row.label, width) }));
+        return { heading, rows, height: heading.length * (size + 4) + 9 + rows.reduce((sum, row) =>
+          sum + (row.lines.length + (row.fields.length ? 1 : 0)) * (size + 3) + 5, 0) };
+      });
+      let columns = layout();
+      while (size > 5 && columns.some((column) => column.height > PAGE.height - PAGE.bottom - y)) {
+        size -= 0.5;
+        columns = layout();
+      }
+      ensure(Math.max(...columns.map((column) => column.height)));
+      const top = y;
+      let bottom = top;
+      columns.forEach((column, index) => {
+        const x = PAGE.margin + index * (width + 20);
+        let position = top;
+        ctx.font = `bold ${size}px Arial, sans-serif`;
+        ctx.fillStyle = "#176e8d";
+        for (const line of column.heading) {
+          ctx.fillText(line, x, position + size);
+          position += size + 4;
+        }
+        position += 9;
+        for (const row of column.rows) {
+          ctx.font = `${size}px Arial, sans-serif`;
+          ctx.fillStyle = "#243d51";
+          for (const line of row.lines) {
+            ctx.fillText(line, x, position + size);
+            position += size + 3;
+          }
+          let fieldX = x;
+          for (const field of row.fields) {
+            const prefix = `${field.label}: `;
+            ctx.fillStyle = "#526c7e";
+            ctx.fillText(prefix, fieldX, position + size);
+            fieldX += ctx.measureText(prefix).width;
+            const number = field.value.toFixed(3);
+            ctx.fillStyle = field.distance ? core.g25DistanceColor(field.value) : "#243d51";
+            ctx.fillText(number, fieldX, position + size);
+            fieldX += ctx.measureText(number + "   ").width;
+          }
+          if (row.fields.length) position += size + 3;
+          position += 5;
+        }
+        bottom = Math.max(bottom, position);
+      });
+      y = bottom;
+    }
     page();
     for (const section of report.sections) {
       if (section.pageBreakBefore) page();
@@ -322,6 +422,7 @@
         else if (item.type === "line") text(item.text, analysisSection ? 8.5 : 9.5,
           false, "#243d51", 0, analysisSection ? 0 : 1);
         else if (item.type === "health") drawHealth(item);
+        else if (item.type === "comparisonColumns") drawComparisonColumns(item);
         else if (item.type === "bars") {
           const max = Math.max(1, ...item.values);
           for (let i = 0; i < item.values.length; i++) {
@@ -388,7 +489,7 @@
     return new Blob(chunks, { type: "application/pdf" });
   }
 
-  const api = { buildReport, buildAnalyseReport, createPdf };
+  const api = { buildReport, buildAnalyseReport, buildCompareReport, createPdf };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.G25ReportPdf = api;
 })(typeof window === "undefined" ? globalThis : window);

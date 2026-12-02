@@ -35,10 +35,10 @@
   <script defer src="illustrative.js?v=20261127-1"></script>
   <script defer src="illustrative_references.js?v=20261126-1"></script>
   <script defer src="illustrative_native_references.js?v=20261126-1"></script>
-  <script defer src="report_pdf.js?v=20261201-1"></script>
+  <script defer src="report_pdf.js?v=20261202-3"></script>
   <script defer src="analyse_pdf.js?v=20261125-1"></script>
   <script defer src="raw_data_ui.js?v=20261125-1"></script>
-  <script defer src="app.js?v=20261201-9"></script>
+  <script defer src="app.js?v=20261202-9"></script>
 </head>
 <body>
   <main class="shell">
@@ -198,6 +198,10 @@
         <div id="compare-rows" class="ancestor-rows"></div>
         <p id="compare-status" class="method-note" role="status">Enter both A and B.</p>
         <p id="compare-distance" class="comparison" hidden></p>
+        <div class="analyse-export-actions">
+          <button id="compare-export" class="text-button" type="button" disabled>Download results</button>
+          <p id="compare-export-status" class="method-note" role="status"></p>
+        </div>
       </div>
       <div id="family-inputs" role="tabpanel" aria-labelledby="family-tab-parents" hidden>
         <div class="group-label"><span>CHILD</span></div>

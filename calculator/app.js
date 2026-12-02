@@ -5,9 +5,6 @@
   const turkishReferences = window.G25_TURKISH_REFERENCES || [];
   const illustrativeReferences = window.G25_ILLUSTRATIVE_REFERENCES || [];
   const illustrativeNativeReferences = window.G25_ILLUSTRATIVE_NATIVE_REFERENCES || [];
-  const referenceNames = new Set([...globalReferences, ...turkishReferences,
-    ...illustrativeReferences, ...illustrativeNativeReferences]
-    .map((row) => row[1].trim().toLowerCase()));
   const modernPcas = window.G25_TURKISH_MODERN_PCAS || [];
   const globalModernPcas = window.G25_MODERN_PCAS || [];
   const turkishMixedPca = window.G25_TURKISH_MODERN_MIXED_PCA || null;
@@ -315,7 +312,7 @@
   }
 
   function convergeInput(target, item) {
-    if (item.convergenceApplied) return;
+    if (usesIllustrativeSpace() || item.convergenceApplied) return;
     const maxCycles = 4096;
     const candidates = core.excludeTargetReferences(allowedReferences(activeReferenceRows()), [item]);
     if (!candidates.length) return;
@@ -333,11 +330,8 @@
       }
       return Math.sqrt(best) * 100;
     };
-    const first = usesIllustrativeSpace()
-      ? window.G25Illustrative.convert : window.G25Illustrative.toIllustrative;
-    const second = usesIllustrativeSpace()
-      ? window.G25Illustrative.toIllustrative : window.G25Illustrative.convert;
-    const roundTrip = (values) => second(first(values));
+    const roundTrip = (values) => window.G25Illustrative.convert(
+      window.G25Illustrative.toIllustrative(values));
     let values = item.values;
     let distance = nearestDistance(values);
     let bestValues = values;
@@ -384,13 +378,16 @@
   }
 
   function activeReferenceRows() {
-    return [...baseReferenceRows(),
-      ...(customEnabled ? [...customReferences.values()].map((row) => {
+    const base = baseReferenceRows();
+    if (!customEnabled) return base;
+    const custom = [...customReferences.values()].map((row) => {
         if (!usesIllustrativeSpace()) return row;
         const key = populationKey(row);
         return [row[0], row[1], ...(customNativeValues.get(key) ||
           window.G25Illustrative.toIllustrative(row.slice(2)))];
-      }) : [])];
+      });
+    const customKeys = new Set(custom.map(populationKey));
+    return [...base.filter((row) => !customKeys.has(populationKey(row))), ...custom];
   }
 
   function activeModernPcas() {
@@ -700,22 +697,32 @@
     return item.category === "ancient" || item.category === "medieval" ? "ancient" : "modern";
   }
 
-  function inputNameIsUnique(item) {
-    const name = item.label.trim().toLowerCase();
-    return Boolean(name) && name !== "pasted_sample" && !referenceNames.has(name) &&
-      ![...customReferences.values()].some((row) => row[1].trim().toLowerCase() === name);
-  }
-
   function saveInputToCustom(item) {
-    if (!inputNameIsUnique(item)) return;
+    const category = inputCustomCategory(item);
+    const name = item.label.trim().toLowerCase();
+    const matches = (row) => row[0] === category && row[1].trim().toLowerCase() === name;
+    const existingG25 = [...customReferences.values(), ...globalReferences,
+      ...turkishReferences].find(matches);
+    const nativeRow = illustrativeNativeReferences.find(matches);
+    const existingNative = existingG25 && customNativeValues.get(populationKey(existingG25)) || nativeRow?.slice(2);
+    if (existingG25 && existingNative) {
+      $("#custom-status").textContent = `${item.label} already exists in both coordinate spaces.`;
+      return;
+    }
     const illustrative = usesIllustrativeSpace();
-    const g25Values = illustrative ? window.G25Illustrative.convert(item.values) : item.values.slice();
-    const nativeValues = illustrative ? item.values.slice() : window.G25Illustrative.toIllustrative(item.values);
-    const row = [inputCustomCategory(item), item.label, ...g25Values];
+    const g25Values = existingG25?.slice(2) || (illustrative
+      ? window.G25Illustrative.convert(item.values) : item.values.slice());
+    const nativeValues = existingNative || (illustrative
+      ? item.values.slice() : window.G25Illustrative.toIllustrative(item.values));
+    const row = [category, existingG25?.[1] || nativeRow?.[1] || item.label, ...g25Values];
     const key = populationKey(row);
     customReferences.set(key, row);
     customNativeValues.set(key, nativeValues);
+    customEnabled = true;
     persistCustomReferences();
+    const addedSpaces = !existingG25 && !existingNative ? "G25 and Illustrative space"
+      : !existingG25 ? "G25 space" : "Illustrative space";
+    $("#custom-status").textContent = `${row[1]} added to ${addedSpaces}.`;
     render();
   }
 
@@ -1307,16 +1314,14 @@
       convert.title = destination === "g25" ? "Illustrative → G25" : "G25 → Illustrative";
       convert.setAttribute("aria-label", `Convert ${title} to ${destination === "g25" ? "G25" : "Illustrative"}`);
       const converge = makeButton("Converge", () => convergeInput(target, item));
-      converge.disabled = Boolean(item.convergenceApplied || !references.length);
-      converge.title = item.convergenceApplied ? "Convergence already applied"
+      converge.disabled = Boolean(usesIllustrativeSpace() || item.convergenceApplied || !references.length);
+      converge.title = usesIllustrativeSpace() ? "Converge is available only in G25 space"
+        : item.convergenceApplied ? "Convergence already applied"
         : !references.length ? "No reference populations available"
           : "Keep the best round-trip convergence while the closest fit does not worsen";
-      const uniqueName = inputNameIsUnique(item);
       const save = makeButton("Save", () => saveInputToCustom(item));
-      save.disabled = !uniqueName;
-      save.title = uniqueName
-        ? `Save as a ${inputCustomCategory(item)} custom population in both coordinate spaces`
-        : "This name already exists. Paste the input with a unique name to save it.";
+      save.disabled = false;
+      save.title = "Save missing entries in G25 and Illustrative space; preserve existing entries";
       controls.append(convert, converge, save);
       entry.append(controls);
     }
@@ -1553,6 +1558,7 @@
     $("#compare-rows").replaceChildren(...state.compare.map((item, index) =>
       createRow(index === 0 ? "A" : "B", { type: "compare", index }, item, null)));
     const ready = state.compare.every(Boolean);
+    $("#compare-export").disabled = !ready;
     $("#compare-status").hidden = ready;
     $("#compare-distance").hidden = !ready;
     if (ready) {
@@ -3446,7 +3452,7 @@
     renderRemainingTables();
     const slider = $("#metric-limit");
     slider.max = String(preparedMatches.furthestDistance);
-    slider.value = String(Math.min(state.metricLimit, preparedMatches.furthestDistance));
+    slider.value = String(Math.min(state.metricLimit, Number(slider.max)));
     $("#metric-max-label").textContent = preparedMatches.furthestDistance.toFixed(3);
     renderRankedMatches();
   }
@@ -3679,7 +3685,17 @@
       return;
     }
     button.addEventListener("click", () => {
-      state.mode = button.dataset.mode === "family" ? state.familyMode : Number(button.dataset.mode);
+      const nextMode = button.dataset.mode === "family" ? state.familyMode : Number(button.dataset.mode);
+      const input = [1, 9, 10].includes(state.mode) ? state.single
+        : state.mode === 0 ? state.compare[0]
+          : [2, 4, 8].includes(state.mode) ? state.offspring : null;
+      if (input && nextMode !== state.mode) {
+        const carried = cloneConversionItem(input);
+        if ([1, 9, 10].includes(nextMode)) state.single = carried;
+        else if (nextMode === 0) state.compare[0] = carried;
+        else if ([2, 4, 8].includes(nextMode)) state.offspring = carried;
+      }
+      state.mode = nextMode;
       if (state.mode !== 10) state.deepAnalysis = false;
       render();
     });
@@ -4027,6 +4043,36 @@
     if (admixedOutput) copyText(admixedOutput, event.currentTarget);
   });
   rebuildGroupExclusions();
+  $("#compare-export").addEventListener("click", () => {
+    const button = $("#compare-export");
+    if (button.disabled || !state.compare.every(Boolean)) return;
+    const status = $("#compare-export-status");
+    button.disabled = true;
+    try {
+      const [a, b] = state.compare;
+      const category = $("#match-category").value;
+      const remainingCategory = $("#remaining-category").value;
+      const report = window.G25ReportPdf.buildCompareReport({ a, b,
+        references: category === "all" ? references : references.filter((row) => row[0] === category),
+        remainingReferences: remainingCategory === "all" ? references
+          : references.filter((row) => row[0] === remainingCategory),
+        referenceLabel: activeReferenceLabel(), metricLimit: 10 });
+      const pdf = window.G25ReportPdf.createPdf(report);
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${a.label}_vs_${b.label}`.replace(/[^a-zA-Z0-9_-]/g, "_") + "_compare.pdf";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status.textContent = "Compare PDF downloaded.";
+    } catch (error) {
+      status.textContent = `PDF export failed: ${error.message}`;
+    } finally {
+      button.disabled = false;
+    }
+  });
   const analysePdfUI = window.G25AnalysePdfUI?.init(() => ({
     target: state.single,
     references,

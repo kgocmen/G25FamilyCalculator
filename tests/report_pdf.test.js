@@ -1,7 +1,60 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildReport, buildAnalyseReport, createPdf } = require("../calculator/report_pdf.js");
+const { buildReport, buildAnalyseReport, buildCompareReport, createPdf } = require("../calculator/report_pdf.js");
 const k12b = require("../calculator/k12b.js");
+const core = require("../calculator/core.js");
+
+test("Compare PDF has closest, 5% remaining and D3 pages using the selected limit", async () => {
+  const vector = (value) => [value, ...Array(24).fill(0)];
+  const a = { label: "Input_A", values: vector(0) };
+  const b = { label: "Input_B", values: vector(0.02) };
+  const references = Array.from({ length: 30 }, (_, index) =>
+    ["modern", `Reference_${index}`, ...vector(0.001 + index * 0.001)]);
+  const report = buildCompareReport({ a, b, references });
+  assert.equal(report.sections.length, 3);
+  assert.deepEqual(report.sections.map((section) => Boolean(section.pageBreakBefore)), [false, true, true]);
+  const nearest = report.sections[0].entries.at(-1).columns;
+  assert.deepEqual(nearest.map((column) => column.rows.length), [10, 10]);
+  const remaining = report.sections[1].entries[0].columns;
+  for (const column of remaining) {
+    assert.ok(column.rows.length > 0);
+    assert.ok(column.rows.every((row) => row.fields[0].value <= 2));
+  }
+  assert.match(report.sections[2].entries[0].text, /distance limit: 10\.000/);
+  for (const column of report.sections[2].entries.at(-1).columns)
+    assert.ok(column.rows.every((row) => row.fields[0].value <= 10 && row.fields[1].value <= 10));
+  const tighter = buildCompareReport({ a, b, references, metricLimit: 0.5 });
+  assert.ok(tighter.sections[2].entries.at(-1).columns.every((column) => column.rows.length === 0));
+  let pageCount = 0;
+  const context = { scale() {}, fillRect() {}, fillText() {}, beginPath() {}, moveTo() {},
+    lineTo() {}, stroke() {}, measureText(text) { return { width: text.length * 4 }; } };
+  const document = { createElement() { pageCount += 1; return { getContext() { return context; },
+    toDataURL() { return "data:image/jpeg;base64,/9j/2Q=="; } }; } };
+  const pdf = createPdf(report, document);
+  assert.equal(pageCount, 3);
+  assert.match(Buffer.from(await pdf.arrayBuffer()).toString("latin1"), /\/Count 3\b/);
+});
+
+test("Compare PDF remaining fits match the app summary, including the finer best percentage", () => {
+  const vector = (value) => [value, ...Array(24).fill(0)];
+  const a = { label: "A", values: vector(0.0037) };
+  const b = { label: "B", values: vector(0.01) };
+  const references = [["modern", "Remainder", ...vector(0)],
+    ["modern", "A", ...a.values], ["modern", "B", ...b.values]];
+  const pool = core.excludeTargetReferences(references, [a, b]);
+  const report = buildCompareReport({ a, b, references });
+  const columns = report.sections[1].entries[0].columns;
+  for (const [index, [target, source]] of [[a, b], [b, a]].entries()) {
+    const expected = core.visibleRemainingAdmixture(core.summarizeRemainingAdmixture(
+      core.remainingAdmixture(target, source, pool, 5), target, source, pool), pool, [a, b]);
+    assert.deepEqual(columns[index].rows.map((row) => ({
+      percent: Number(row.label.match(/^([0-9]+)%/)[1]), distance: row.fields[0].value,
+    })), expected.map((fit) => ({ percent: fit.percent, distance: fit.best.distance })));
+  }
+  assert.ok(columns[0].rows.some((row) => row.label.startsWith("37% B")));
+  const empty = buildCompareReport({ a, b, references: [] });
+  assert.ok(empty.sections[1].entries[0].columns.every((column) => column.rows.length === 0));
+});
 
 test("PDF report includes requested sections in order and no four-way section", () => {
   const zero = Array(25).fill(0);

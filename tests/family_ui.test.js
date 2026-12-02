@@ -17,6 +17,7 @@ class Element {
   getBoundingClientRect() { return { left: 0, top: 0, width: 1000, height: 600 }; }
   focus() { this.focused=true; }
   close() { this.listeners.close?.(); }
+  click() { this.clicked = true; }
   createTHead() { const e = new Element(); this.append(e); return e; }
   createTBody() { const e = new Element(); this.append(e); return e; }
   insertRow() { const e=new Element(); this.append(e); return e; }
@@ -61,7 +62,7 @@ const storage = new Map();
 const sessionStorage = { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); } };
 vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../calculator/mixture.js'), 'utf8'), { window });
 vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../calculator/clusters.js'), 'utf8'), { window });
-const context={window,document,Worker,URL:workerURLs,Blob,console,sessionStorage};
+const context={window,document,Worker,URL:workerURLs,Blob,console,sessionStorage,setTimeout(){}};
 document.querySelector('#remaining-step').value = '5';
 let source=fs.readFileSync(require('node:path').join(__dirname, '../calculator/app.js'),'utf8');
 source=source.replace('  render();\n})();','  window.testApi = {state, familyLocks, familyReverts, render, optimiseFamily, setTarget, changeBlacklist, changeWhitelist, allowedReferences, allowedPcaReferences, onlyUseReferenceRows, activeReferenceRows, renderMedievalFit};\n  render();\n})();');
@@ -671,7 +672,11 @@ assert.deepEqual(Array.from(api.state.compare[0].values),
 assert.deepEqual(Array.from(api.state.compare[1].values),
   window.G25Illustrative.toIllustrative(nativeInput));
 const otherCompareValues = api.state.compare[1].values.slice();
+const illustrativeCompareValues = api.state.compare[0].values.slice();
+assert.equal(convergeControl('#compare-rows').disabled, true);
 convergeControl('#compare-rows').listeners.click();
+assert.deepEqual(Array.from(api.state.compare[0].values), illustrativeCompareValues);
+assert.equal(api.state.compare[0].convergenceApplied, undefined);
 assert.deepEqual(Array.from(api.state.compare[1].values), otherCompareValues);
 assert.equal(convergeControl('#compare-rows').disabled, true);
 api.state.mode = 2;
@@ -762,7 +767,7 @@ assert.equal(saveControl('#single-row').textContent, 'Save');
 saveControl('#single-row').listeners.click();
 assert.equal(api.state.illustrativeSpace, 'g25');
 assert.deepEqual(Array.from(api.state.single.values), g25Input);
-assert.equal(saveControl('#single-row').disabled, true);
+assert.equal(saveControl('#single-row').disabled, false);
 let storedRows = JSON.parse(storage.get('g25-temporary-custom-references'));
 let storedNative = new Map(JSON.parse(storage.get('g25-temporary-custom-illustrative-values')));
 assert.deepEqual(storedRows.find((entry) => entry[1] === 'Saved modern'),
@@ -790,16 +795,26 @@ document.querySelector('#custom-toggle').listeners.change({ currentTarget: { che
 const replacement = [0.2, ...Array(24).fill(0)];
 api.state.single = { label: 'Low', category: 'modern', values: replacement, source: 'pasted' };
 api.render();
-assert.equal(saveControl('#single-row').disabled, true);
+assert.equal(saveControl('#single-row').disabled, false);
 const customCountBefore = JSON.parse(storage.get('g25-temporary-custom-references')).length;
 saveControl('#single-row').listeners.click();
-assert.equal(JSON.parse(storage.get('g25-temporary-custom-references')).length, customCountBefore);
+assert.equal(JSON.parse(storage.get('g25-temporary-custom-references')).length, customCountBefore + 1);
+storedNative = new Map(JSON.parse(storage.get('g25-temporary-custom-illustrative-values')));
+assert.deepEqual(storedNative.get(JSON.stringify(['modern', 'Low'])),
+  window.G25Illustrative.toIllustrative(replacement));
 const lowRows = api.activeReferenceRows().filter((entry) => entry[0] === 'modern' && entry[1] === 'Low');
 assert.equal(lowRows.length, 1);
 assert.deepEqual(Array.from(lowRows[0].slice(2)), Array(25).fill(0));
 api.state.single = { label: 'saved MODERN', values: replacement, source: 'pasted' };
 api.render();
-assert.equal(saveControl('#single-row').disabled, true);
+assert.equal(saveControl('#single-row').disabled, false);
+saveControl('#single-row').listeners.click();
+storedRows = JSON.parse(storage.get('g25-temporary-custom-references'));
+assert.deepEqual(storedRows.find((entry) => entry[1] === 'Saved modern'),
+  ['modern', 'Saved modern', ...g25Input]);
+const savedNativeBefore = storage.get('g25-temporary-custom-illustrative-values');
+saveControl('#single-row').listeners.click();
+assert.equal(storage.get('g25-temporary-custom-illustrative-values'), savedNativeBefore);
 api.state.mode = 0;
 api.state.compare[0] = { label: 'Compare save', values: g25Input, source: 'pasted' };
 api.render();
@@ -810,4 +825,92 @@ assert.deepEqual(Array.from(api.state.compare[0].values), g25Input);
 storedRows = JSON.parse(storage.get('g25-temporary-custom-references'));
 assert.deepEqual(storedRows.find((entry) => entry[1] === 'Compare save'),
   ['modern', 'Compare save', ...g25Input]);
+
+window.G25_ILLUSTRATIVE_NATIVE_REFERENCES.push(['modern', 'Native only', ...illustrativeInput]);
+api.state.mode = 1;
+api.state.single = { label: 'Native only', values: g25Input, source: 'pasted' };
+api.render();
+assert.equal(saveControl('#single-row').disabled, false);
+saveControl('#single-row').listeners.click();
+storedRows = JSON.parse(storage.get('g25-temporary-custom-references'));
+storedNative = new Map(JSON.parse(storage.get('g25-temporary-custom-illustrative-values')));
+assert.deepEqual(storedRows.find((entry) => entry[1] === 'Native only'),
+  ['modern', 'Native only', ...g25Input]);
+assert.deepEqual(storedNative.get(JSON.stringify(['modern', 'Native only'])), illustrativeInput);
+assert.equal(api.state.illustrativeSpace, 'g25');
+assert.deepEqual(Array.from(api.state.single.values), g25Input);
+window.G25_ILLUSTRATIVE_NATIVE_REFERENCES.pop();
+
+const builtInG25 = window.G25_ILLUSTRATIVE_REFERENCES[0];
+const builtInNative = window.G25_ILLUSTRATIVE_NATIVE_REFERENCES.find((entry) =>
+  entry[0] === builtInG25[0] && entry[1] === builtInG25[1]);
+document.querySelector('#custom-toggle').listeners.change({ currentTarget: { checked: false } });
+document.querySelector('#illustrative-space').listeners.change({ currentTarget: { value: 'illustrative' } });
+api.state.single = { category: builtInG25[0], label: builtInG25[1],
+  values: builtInNative.slice(2), source: 'pasted' };
+api.render();
+saveControl('#single-row').listeners.click();
+storedRows = JSON.parse(storage.get('g25-temporary-custom-references'));
+storedNative = new Map(JSON.parse(storage.get('g25-temporary-custom-illustrative-values')));
+assert.deepEqual(storedRows.find((entry) => entry[1] === builtInG25[1]),
+  [builtInG25[0], builtInG25[1], ...window.G25Illustrative.convert(builtInNative.slice(2))]);
+assert.deepEqual(storedNative.get(JSON.stringify([builtInG25[0], builtInG25[1]])), builtInNative.slice(2));
+assert.equal(document.querySelector('#custom-toggle').checked, true);
+assert.equal(api.state.illustrativeSpace, 'illustrative');
+assert.ok(document.querySelector('#custom-list').children.some((entry) =>
+  entry.children[0].children[0].textContent === builtInG25[1]));
+assert.match(document.querySelector('#custom-status').textContent, /added to G25 space/);
+const beforeBuiltInSave = storage.get('g25-temporary-custom-references');
+const beforeBuiltInNativeSave = storage.get('g25-temporary-custom-illustrative-values');
+saveControl('#single-row').listeners.click();
+assert.equal(storage.get('g25-temporary-custom-references'), beforeBuiltInSave);
+assert.equal(storage.get('g25-temporary-custom-illustrative-values'), beforeBuiltInNativeSave);
+assert.equal(saveControl('#single-row').disabled, false);
+assert.match(document.querySelector('#custom-status').textContent, /already exists in both/);
+
+api.state.mode = 1;
+api.state.single = { label: 'Carried input', values: illustrativeInput, source: 'pasted' };
+const untouchedB = api.state.compare[1];
+const untouchedAncestors = JSON.stringify(api.state.slots);
+modeButtons[1].listeners.click();
+assert.equal(api.state.mode, 0);
+assert.equal(api.state.compare[0].label, 'Carried input');
+assert.deepEqual(Array.from(api.state.compare[0].values), illustrativeInput);
+assert.equal(api.state.compare[1], untouchedB);
+api.state.compare[0] = { label: 'Edited A', values: replacement, source: 'pasted' };
+modeButtons[3].listeners.click();
+assert.equal(api.state.offspring.label, 'Edited A');
+assert.deepEqual(Array.from(api.state.offspring.values), replacement);
+assert.equal(JSON.stringify(api.state.slots), untouchedAncestors);
+api.state.offspring = { label: 'Edited child', values: illustrativeInput, source: 'pasted' };
+modeButtons[0].listeners.click();
+assert.equal(api.state.single.label, 'Edited child');
+assert.deepEqual(Array.from(api.state.single.values), illustrativeInput);
+modeButtons[2].listeners.click();
+assert.equal(api.state.single.label, 'Edited child');
+
+api.state.mode = 0;
+api.state.compare = [{ label: 'Export A', values: Array(25).fill(0), source: 'pasted' },
+  { label: 'Export B', values: [0.02, ...Array(24).fill(0)], source: 'pasted' }];
+api.render();
+assert.equal(Number(document.querySelector('#metric-limit').value), 10);
+assert.equal(document.querySelector('#compare-export').disabled, false);
+document.querySelector('#metric-limit').value = '1.5';
+document.querySelector('#metric-limit').listeners.input();
+api.render();
+assert.equal(Number(document.querySelector('#metric-limit').value), 1.5);
+let compareReportInput;
+window.G25ReportPdf = { buildCompareReport(input) { compareReportInput = input; return {}; },
+  createPdf() { return new Blob(['%PDF-1.4'], { type: 'application/pdf' }); } };
+document.querySelector('#compare-export').listeners.click();
+assert.equal(compareReportInput.metricLimit, 10);
+assert.equal(compareReportInput.a.label, 'Export A');
+assert.equal(document.querySelector('#compare-export-status').textContent, 'Compare PDF downloaded.');
+assert.equal(document.body.children.at(-1).download, 'Export_A_vs_Export_B_compare.pdf');
+api.state.compare[1] = { label: 'New B', values: [0.03, ...Array(24).fill(0)], source: 'pasted' };
+api.render();
+assert.equal(Number(document.querySelector('#metric-limit').value), 1.5);
+api.state.compare[1] = null;
+api.render();
+assert.equal(document.querySelector('#compare-export').disabled, true);
 });
