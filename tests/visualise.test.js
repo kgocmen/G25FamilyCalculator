@@ -21,6 +21,19 @@ test("Unlimited fits more than five populations, including more than four from o
   assert.deepEqual(closestContributorReferences(fit, references, nearestMatches), []);
 });
 
+test("a fixed limit above five fits only the locked populations", () => {
+  const pool = Array.from({ length: 7 }, (_, index) => reference(index));
+  const locks = [0, 1, 2, 3, 4, 5];
+  const input = { values: pool[6].slice(2) };
+  const unrestricted = fitAncestry(input, pool, null, locks);
+  assert.equal(unrestricted.components.length, 7);
+  const fixed = fitAncestry(input, pool, 6, locks);
+  assert.equal(fixed.components.length, 6);
+  assert.ok(fixed.components.every((part) => locks.includes(part.referenceIndex) && part.weight >= 0.001));
+  assert.ok(fixed.distance > unrestricted.distance);
+  assert.throws(() => fitAncestry(input, pool, 7, locks), /fixed locked count/);
+});
+
 test("plots ten nearby non-contributors for each of at most five fitted populations", () => {
   const row = (label, coordinate) => ["modern", label, coordinate, ...Array(24).fill(0)];
   const pool = [row("Source_A", 0), row("Source_B", 10),

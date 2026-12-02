@@ -7,7 +7,6 @@ function G25VisualiseModule(root) {
   const MIN_LOCK_WEIGHT = 0.001;
 
   function fitAncestry(target, references, limit = null, lockedIndices = []) {
-    if (limit !== null && ![2, 3, 4, 5].includes(limit)) throw new Error("Choose Unlimited, 2, 3, 4 or 5 populations.");
     if (!target || !Array.isArray(target.values) || target.values.length !== DIMENSIONS ||
         !target.values.every(Number.isFinite)) throw new Error("The input needs 25 finite G25 coordinates.");
     if (!Array.isArray(references) || !references.length) throw new Error("References are unavailable.");
@@ -16,6 +15,10 @@ function G25VisualiseModule(root) {
       throw new Error("A locked population is unavailable in this reference set.");
     }
     const locked = [...new Set(lockedIndices)];
+    if (limit !== null && ![2, 3, 4, 5].includes(limit) &&
+        !(locked.length > 5 && limit === locked.length)) {
+      throw new Error("Choose Unlimited, 2, 3, 4 or 5 populations, or the fixed locked count above 5.");
+    }
     if (limit !== null && locked.length > limit) {
       throw new Error(`Unlock ${locked.length - limit} population(s) to use the ${limit}-population limit.`);
     }
@@ -194,7 +197,7 @@ function G25VisualiseModule(root) {
       return best;
     }
 
-    let fit = convex(all);
+    let fit = convex(limit === locked.length ? locked : all);
     if (limit !== null && supportCount(fit) > limit) {
       if (limit === 2 && !locked.length) {
         // Every pair can be projected analytically; this is fast enough even for

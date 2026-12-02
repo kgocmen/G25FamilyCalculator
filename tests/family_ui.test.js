@@ -62,6 +62,7 @@ const storage = new Map();
 const sessionStorage = { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); } };
 vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../calculator/mixture.js'), 'utf8'), { window });
 vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../calculator/clusters.js'), 'utf8'), { window });
+vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../calculator/visualise.js'), 'utf8'), { window });
 const context={window,document,Worker,URL:workerURLs,Blob,console,sessionStorage,setTimeout(){}};
 document.querySelector('#remaining-step').value = '5';
 let source=fs.readFileSync(require('node:path').join(__dirname, '../calculator/app.js'),'utf8');
@@ -913,4 +914,37 @@ assert.equal(Number(document.querySelector('#metric-limit').value), 1.5);
 api.state.compare[1] = null;
 api.render();
 assert.equal(document.querySelector('#compare-export').disabled, true);
+
+document.querySelector('#blacklist-clear').listeners.click();
+document.querySelector('#whitelist-clear').listeners.click();
+api.state.mode = 9;
+api.state.illustrative = false;
+api.state.turkish = false;
+api.state.visualiseLimit = null;
+api.state.visualiseCategory = 'modern';
+api.state.single = { label: 'Lock test', values: Array(25).fill(0), source: 'pasted' };
+refs.push(...Array.from({ length: 7 }, (_, index) => pcaRow(`LockTest${index}`, 0.1 + index / 100)));
+api.render();
+for (let index = 0; index < 7; index += 1) {
+  document.querySelector('#visualise-lock-search').value = `LockTest${index}`;
+  document.querySelector('#visualise-lock-search').listeners.input();
+  document.querySelector('#visualise-lock-results').children[0].listeners.click();
+  if (index >= 5) {
+    assert.equal(api.state.visualiseLimit, index + 1);
+    assert.equal(document.querySelector('#visualise-limit').value, String(index + 1));
+    assert.equal(document.querySelector('#visualise-limit').disabled, true);
+    assert.equal(lastWorker.data.limit, index + 1);
+  }
+}
+const limitSelect = document.querySelector('#visualise-limit');
+limitSelect.value = 'unlimited';
+limitSelect.listeners.change({ currentTarget: limitSelect });
+assert.equal(limitSelect.value, '7');
+assert.equal(api.state.visualiseLimit, 7);
+document.querySelector('#visualise-locked-list').children[0].listeners.click();
+assert.equal(api.state.visualiseLimit, 6);
+document.querySelector('#visualise-locked-list').children[0].listeners.click();
+assert.equal(api.state.visualiseLimit, 5);
+assert.equal(limitSelect.disabled, false);
+assert.equal(document.querySelector('#visualise-locked-limit').hidden, true);
 });

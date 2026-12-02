@@ -1672,7 +1672,7 @@
     else {
       visualiseLocks.add(key);
       if (state.visualiseLimit !== null && visualiseLocks.size > state.visualiseLimit) {
-        state.visualiseLimit = [2, 3, 4, 5].find((limit) => limit >= visualiseLocks.size) ?? null;
+        state.visualiseLimit = Math.max(2, visualiseLocks.size);
       }
     }
     renderVisualise();
@@ -1967,7 +1967,14 @@
     const candidates = references.filter((row) => row[0] === state.visualiseCategory);
     const activeKeys = new Set(candidates.map(populationKey));
     for (const key of visualiseLocks) if (!activeKeys.has(key)) visualiseLocks.delete(key);
+    if (visualiseLocks.size > 5) state.visualiseLimit = visualiseLocks.size;
+    else if (state.visualiseLimit > 5) state.visualiseLimit = Math.max(2, visualiseLocks.size);
     renderVisualiseLockSearch(candidates);
+    const fixedLimit = $("#visualise-locked-limit");
+    fixedLimit.hidden = visualiseLocks.size <= 5;
+    fixedLimit.value = String(visualiseLocks.size);
+    fixedLimit.textContent = String(visualiseLocks.size);
+    $("#visualise-limit").disabled = visualiseLocks.size > 5;
     for (const option of $("#visualise-limit").options) {
       option.disabled = option.value !== "unlimited" && Number(option.value) < visualiseLocks.size;
     }
@@ -3843,6 +3850,10 @@
     renderVisualiseLockSearch(references.filter((row) => row[0] === state.visualiseCategory));
   });
   $("#visualise-limit").addEventListener("change", (event) => {
+    if (visualiseLocks.size > 5) {
+      event.currentTarget.value = String(visualiseLocks.size);
+      return;
+    }
     const limit = event.currentTarget.value === "unlimited" ? null : Number(event.currentTarget.value);
     if (limit !== null && limit < visualiseLocks.size) {
       event.currentTarget.value = state.visualiseLimit === null ? "unlimited" : String(state.visualiseLimit);
