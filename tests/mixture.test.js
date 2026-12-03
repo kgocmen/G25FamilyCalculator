@@ -6,6 +6,19 @@ function row(label, values, category = "modern") {
   return { category, label, values };
 }
 
+test("relaxed two-way fitting omits low-weight pairs before collecting its best results", () => {
+  const vector = (value) => [value, ...Array(24).fill(0)];
+  const target = row('Target', vector(.02));
+  const references = [row('Zero', vector(0)), row('One', vector(1)),
+    row('Near', [.2, .01, ...Array(23).fill(0)])];
+  const unrestricted = estimateRelaxed(target, references, 1);
+  assert.ok(unrestricted[0].parts.some((part) => part.weight < .05));
+  const restricted = estimateRelaxed(target, references, 1, .05);
+  assert.equal(restricted.length, 1);
+  assert.ok(restricted[0].parts.every((part) => part.weight + 1e-10 >= .05));
+  assert.ok(restricted[0].parts.some((part) => part.label === 'Near'));
+});
+
 test("strict two-way fit uses exactly 50/50", () => {
   const references = [row("A", Array(25).fill(0)), row("B", Array(25).fill(1))];
   const exact = estimateStrict(row("Target", Array(25).fill(0.5)), references);

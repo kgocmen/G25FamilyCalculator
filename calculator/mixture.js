@@ -61,7 +61,7 @@ function G25MixtureModule(root) {
     return fits.sort((a, b) => a.score - b.score || a.ids[0] - b.ids[0] || a.ids[1] - b.ids[1]);
   }
 
-  function bestPairs(rows, { fixed = null, limit = 10, collectPool = false } = {}) {
+  function bestPairs(rows, { fixed = null, limit = 10, collectPool = false, minimumWeight = 0 } = {}) {
     const best = [];
     const pool = [];
     for (let i = 0; i < rows.length; i += 1) {
@@ -77,6 +77,7 @@ function G25MixtureModule(root) {
           // An endpoint is a one-reference fit, not a two-way mixture.
           if (weight <= 1e-8 || weight >= 1 - 1e-8) continue;
         }
+        if (weight + 1e-10 < minimumWeight || 1 - weight + 1e-10 < minimumWeight) continue;
         const score = Math.max(0, b.norm + 2 * weight * (cross - b.norm) + weight * weight * denominator);
         if (best.length < limit || score < best[0].score) {
           heapPush(best, { ids: [i, j], weights: [weight, 1 - weight], score }, limit);
@@ -355,10 +356,10 @@ function G25MixtureModule(root) {
     return bestPairs(rows, { fixed: 0.5, limit }).best.map((fit) => decorate(fit, rows, true));
   }
 
-  function estimateRelaxed(target, references, limit = 100) {
+  function estimateRelaxed(target, references, limit = 100, minimumWeight = 0) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Choose 1 to 100 fits.");
     const rows = prepare(target, references);
-    return bestPairs(rows, { limit }).best.map((fit) => decorate(fit, rows));
+    return bestPairs(rows, { limit, minimumWeight }).best.map((fit) => decorate(fit, rows));
   }
 
   function estimateRelaxedByCategory(target, references, limit = 100) {

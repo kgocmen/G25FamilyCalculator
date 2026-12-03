@@ -27,7 +27,7 @@ function G25NeolithicModule(root) {
     const components = entries.map(({ name, sources }, index) =>
       ({ name, sources, weight: weights[index] }))
       .sort((first, second) => second.weight - first.weight || first.name.localeCompare(second.name));
-    return { distance: fit.distance, components };
+    return { distance: fit.distance, components, samples: fit.components };
   }
 
   const api = { calculate, references: data };

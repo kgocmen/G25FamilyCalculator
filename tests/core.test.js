@@ -8,6 +8,17 @@ function person(label, value) {
   return { label, values: Array(25).fill(value) };
 }
 
+test("minimum fit percentage checks every sample and includes the threshold boundary", () => {
+  const { fitMeetsMinimum } = require('../calculator/core.js');
+  const fit = { groups: [{ weight: 1 }], components: [{ weight: .98 }, { weight: .02 }] };
+  assert.equal(fitMeetsMinimum(fit, 0), true);
+  assert.equal(fitMeetsMinimum(fit, .03), false);
+  assert.equal(fitMeetsMinimum({ parts: [{ weight: .95 }, { weight: .05 }] }, .05), true);
+  assert.equal(fitMeetsMinimum({ parts: [{ weight: .95 }, { weight: .05 }] }, .1), false);
+  assert.equal(fitMeetsMinimum({ components: [{ weight: .5 }, { weight: .5 }],
+    samples: [{ weight: .99 }, { weight: .01 }] }, .03), false);
+});
+
 test("G25 distance colors follow the displayed three-decimal distance", () => {
   assert.deepEqual([0, 0.999, 1, 1.999, 2, 2.999, 3, 3.999, 4, 4.999, 5, 12]
     .map((value) => g25DistanceColor(value)), [

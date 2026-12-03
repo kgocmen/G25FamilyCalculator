@@ -47,6 +47,7 @@
     turkish: false,
     illustrative: false,
     illustrativeSpace: "g25",
+    minimumFitWeight: 0,
     analysisView: "modern",
     medievalGroupLimit: 5,
     modernGroupLimit: "auto",
@@ -972,6 +973,8 @@
     self.onmessage = ({ data }) => {
       const send = (kind, extras = {}) => self.postMessage({ requestId: data.requestId, kind, ...extras });
       try {
+        const eligible = (fit) => !(data.minimumFitWeight > 0) || fit.components.every(
+          (part) => part.weight + 1e-10 >= data.minimumFitWeight);
         const fitSeries = (references, style, onStart = () => {}, knownLimit = null,
           knownFit = null, target = data.target) => {
           const fits = [];
@@ -979,6 +982,7 @@
             if (groupLimit !== knownLimit) onStart(groupLimit);
             const fit = groupLimit === knownLimit ? knownFit
               : self.G25Medieval.fitAdmixture(target, references, groupLimit, style);
+            if (!eligible(fit)) continue;
             fits.push({ groupLimit, fit });
             if (fit.distance < 1 ||
                 self.G25ModernPca.defaultGroupFit(fits).groupLimit !== groupLimit) break;
@@ -986,6 +990,7 @@
           return fits;
         };
         const sendSelection = (fit, pca) => {
+          if (!eligible(fit)) throw new Error("No fit meets the selected minimum component percentage.");
           send("selected", { fit, pca });
           if (!data.deepAnalysis) return;
           try {
@@ -998,6 +1003,7 @@
               : self.G25ModernPca.selectDeepReferences(fit, deep.references);
             if (!references.length) throw new Error("No included deep references match the main PCA fit.");
             const deepFit = self.G25Medieval.fitDeepAdmixture(data.target, references);
+            if (!eligible(deepFit)) throw new Error("No deep fit meets the selected minimum component percentage.");
             send("deep", { fit: deepFit, pcaId: mixed ? "mixed" : deep.id,
               referenceCount: references.length,
               groups: deepFit.groups.map((group) => group.ethnicity),
@@ -1075,6 +1081,10 @@
             const fits = fitSeries(pca.references, style, onStart,
               manualFit ? data.groupLimit : null, manualFit);
             const chosen = self.G25ModernPca.defaultGroupFit(fits);
+            if (!chosen) {
+              if (pca.id !== "mixed") regularScanned += 1;
+              continue;
+            }
             send("profile", { id: pca.id, distance: chosen.fit.distance,
               groupLimit: chosen.groupLimit });
             if (pca.id !== "mixed") {
@@ -1100,6 +1110,7 @@
                   data.groupLimit, "modern");
             sendSelection(fit, best.pca);
           }
+          if (!selectedSent && !best) throw new Error("No fit meets the selected minimum component percentage.");
           send("done");
           return;
         }
@@ -1110,6 +1121,7 @@
             const selected = self.G25ModernPca.defaultGroupFit(
               fitSeries(data.references, data.groupStyle,
                 (limit) => send("progress", { groupLimit: limit })));
+            if (!selected) throw new Error("No fit meets the selected minimum component percentage.");
             send("profile", { id: data.selectedPcaId, distance: selected.fit.distance,
               groupLimit: selected.groupLimit });
             sendSelection(selected.fit, null);
@@ -1132,9 +1144,9 @@
       const { requestId, target, modernReferences, references: allReferences } = data;
       const send = (kind, extras = {}) => self.postMessage({ requestId, kind, ...extras });
       try {
-        send("relaxedModern", { fits: self.G25Mixtures.estimateRelaxed(target, modernReferences, 100) });
+        send("relaxedModern", { fits: self.G25Mixtures.estimateRelaxed(target, modernReferences, 100, data.minimumFitWeight) });
         const ancientReferences = allReferences.filter((row) => row[0] === "ancient");
-        send("relaxedAncient", { fits: self.G25Mixtures.estimateRelaxed(target, ancientReferences, 100) });
+        send("relaxedAncient", { fits: self.G25Mixtures.estimateRelaxed(target, ancientReferences, 100, data.minimumFitWeight) });
         let lastProgress = -1;
         const strict = self.G25Mixtures.estimateStrict(target, modernReferences,
           (fits) => send("strictParents", { fits }),
@@ -1348,6 +1360,7 @@
     $("#illustrative-toggle").checked = usesIllustrativeReferences();
     $("#illustrative-toggle").disabled = mode === 10;
     $("#illustrative-space").value = state.illustrativeSpace;
+    $("#restrict-fitting").value = String(state.minimumFitWeight);
     $("#custom-convert").textContent = usesIllustrativeSpace()
       ? "Convert from G25" : "Convert from IllustrativeDNA";
     const hasCustomAncient = customEnabled && [...customReferences.values()]
@@ -2046,6 +2059,12 @@
           return;
         }
         const fit = data.fit;
+        if (!core.fitMeetsMinimum(fit, state.minimumFitWeight)) {
+          status.textContent = "No fit meets the selected minimum component percentage.";
+          $("#copy-admixed").hidden = true;
+          admixedOutput = "";
+          return;
+        }
         prepareAdmixedCopy(fit);
         const units = allocatePercentUnits(fit.components.map((part) => part.weight), 1000);
         status.textContent = `${fit.components.length} fitted populations · 100.0% total`;
@@ -2117,6 +2136,10 @@
       const fit = window.G25Neolithic.calculate(state.single, scope,
         usesIllustrativeSpace() ? window.G25Illustrative.toIllustrative : null);
       const parts = fit.components;
+      if (!core.fitMeetsMinimum(fit, state.minimumFitWeight)) {
+        status.textContent = "No fit meets the selected minimum component percentage.";
+        return;
+      }
       status.textContent = `${scope === "turkish" ? "Turkish" : "All"} references`;
       distance.textContent = `Fit distance ${fit.distance.toFixed(3)}`;
       toneG25Distance(distance, fit.distance);
@@ -2471,6 +2494,7 @@
         status.textContent = "Analysis could not start in this browser.";
       };
       worker.postMessage({ requestId, target: state.single,
+        minimumFitWeight: state.minimumFitWeight,
         deepOnly,
         mainFit: deepOnly ? modernMainFit.fit : null,
         mainPcaId: deepOnly ? modernMainFit.pcaId : null,
@@ -3196,6 +3220,13 @@
   }
 
   function renderMedievalFit(fit, isModern = false, isDeepResult = false) {
+    if (!core.fitMeetsMinimum(fit, state.minimumFitWeight)) {
+      $("#medieval-breakdown-list").replaceChildren();
+      $("#medieval-breakdown-status").textContent = "No fit meets the selected minimum component percentage.";
+      $("#medieval-breakdown-distance").hidden = true;
+      $("#copy-admixed").hidden = true;
+      return;
+    }
     prepareAdmixedCopy(fit);
     const status = $("#medieval-breakdown-status");
     const distance = $("#medieval-breakdown-distance");
@@ -3432,7 +3463,8 @@
         mixtureWorkerUrl = null;
         receive({ kind: "error", message: "Background analysis could not start in this browser." });
       };
-      worker.postMessage({ requestId, target, modernReferences, references: allReferences });
+      worker.postMessage({ requestId, target, modernReferences, references: allReferences,
+        minimumFitWeight: state.minimumFitWeight });
     } catch (error) {
       if (mixtureWorker) mixtureWorker.terminate();
       if (mixtureWorkerUrl) URL.revokeObjectURL(mixtureWorkerUrl);
@@ -3754,6 +3786,7 @@
     modernMainFit = null;
     state.visualiseCategory = "modern";
     state.visualiseLimit = null;
+    state.minimumFitWeight = 0;
     state.visualiseNeighborCount = 10;
     state.visualiseNeighborScope = "hide";
     state.visualiseNearestCount = 1;
@@ -3983,6 +4016,17 @@
     state.deepAnalysis = false;
     render();
   });
+  $("#restrict-fitting").addEventListener("change", (event) => {
+    const minimum = Number(event.currentTarget.value);
+    if (![0, 0.03, 0.05, 0.1].includes(minimum)) return;
+    state.minimumFitWeight = minimum;
+    state.deepAnalysis = false;
+    modernMainFit = null;
+    modernMixedPca = null;
+    modernMixedDirty = true;
+    modernPcaFitDistances.clear();
+    render();
+  });
   const analysisTabViews = ["neolithic", "early", "late", "modern"];
   const analysisTabSelectors = ["#neolithic-tab", "#early-medieval-tab", "#late-medieval-tab", "#modern-analysis-tab"];
   for (const [index, selector] of analysisTabSelectors.entries()) {
@@ -4088,6 +4132,7 @@
     target: state.single,
     references,
     referenceLabel: activeReferenceLabel(),
+    minimumFitWeight: state.minimumFitWeight,
   }));
   const rawDataUI = window.G25RawDataUI?.init((sample) => {
     const profiles = Array.isArray(sample) ? sample : [sample];
@@ -4121,6 +4166,7 @@
     render();
   }, () => ({ rows: allowedReferences(activeReferenceRows()),
     label: activeReferenceLabel(),
+    minimumFitWeight: state.minimumFitWeight,
     space: state.illustrativeSpace }));
   render();
 })();

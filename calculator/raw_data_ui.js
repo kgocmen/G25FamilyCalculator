@@ -289,10 +289,10 @@
       }
       onAnalyse({ label: `${cleanName()}_${g25Suffix()}`, values: g25.slice(), source: g25 === blendG25 ? "raw-blend" : "raw-regression" });
     });
-    function calculateReportFits(target, references) {
+    function calculateReportFits(target, references, minimumFitWeight) {
       return new Promise((resolve, reject) => {
         try {
-          const worker = new Worker(new URL("report_analysis_worker.js?v=20261111-1", document.baseURI));
+          const worker = new Worker(new URL("report_analysis_worker.js?v=20261203-1", document.baseURI));
           reportWorker = worker;
           reportReject = reject;
           worker.onmessage = ({ data }) => {
@@ -313,7 +313,7 @@
             reportReject = null;
             reject(new Error("Background PDF analysis could not finish."));
           };
-          worker.postMessage({ target, references });
+          worker.postMessage({ target, references, minimumFitWeight });
         } catch (error) { reportWorker = null; reportReject = null; reject(error); }
       });
     }
@@ -336,7 +336,7 @@
         for (const target of targets) {
           const analysisValues = source.space === "illustrative"
             ? window.G25Illustrative.toIllustrative(target.values) : target.values;
-          const fits = await calculateReportFits({ ...target, values: analysisValues }, references);
+          const fits = await calculateReportFits({ ...target, values: analysisValues }, references, source.minimumFitWeight);
           if (request !== reportRequest) return;
           profiles.push({ ...target, analysisValues, analysisFits: fits });
         }

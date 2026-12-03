@@ -38,6 +38,17 @@ function calculate(overrides = {}) {
     pcaFitDistances: messages.filter((message) => message.kind === "profile") };
 }
 
+test("Breakdown auto selection omits fits with any sample below the minimum", () => {
+  const references = [row('A: Zero', 0), row('B: One', 1), row('C: Two', 2)];
+  const options = { target: { values: [.02, ...Array(24).fill(0)] }, groupLimit: 'auto',
+    closestPcaId: 'minimum', modernPcas: [{ id: 'minimum', references }] };
+  const unrestricted = calculate(options);
+  assert.ok(unrestricted.fit.components.some((part) => part.weight < .03));
+  const restricted = calculate({ ...options, minimumFitWeight: .03 });
+  assert.ok(restricted.fit.components.every((part) => part.weight + 1e-10 >= .03));
+  assert.equal(restricted.fit.components.length, 1);
+});
+
 test("deep analysis uses only the selected main PCA groups", () => {
   const deepPcas = [{ id: "first", references: [
     row("Group0: Allowed A", -1),

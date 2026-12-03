@@ -6,7 +6,8 @@
     const button = document.getElementById("analyse-export");
     const status = document.getElementById("analyse-export-status");
     let worker = null, rejectPending = null, request = 0, busy = false, targetKey = "";
-    const key = (target) => target ? JSON.stringify([target.label, target.values]) : "";
+    const key = (target) => target ? JSON.stringify([target.label, target.values,
+      getContext().minimumFitWeight]) : "";
 
     function cancel() {
       request += 1;
@@ -26,10 +27,10 @@
       button.disabled = !active || !target || busy;
     }
 
-    function calculateFits(target, references) {
+    function calculateFits(target, references, minimumFitWeight) {
       return new Promise((resolve, reject) => {
         try {
-          const current = new Worker(new URL("report_analysis_worker.js?v=20261111-1", document.baseURI));
+          const current = new Worker(new URL("report_analysis_worker.js?v=20261203-1", document.baseURI));
           worker = current;
           rejectPending = reject;
           current.onmessage = ({ data }) => {
@@ -50,7 +51,7 @@
             rejectPending = null;
             reject(new Error("Background PDF analysis could not finish."));
           };
-          current.postMessage({ target, references });
+          current.postMessage({ target, references, minimumFitWeight });
         } catch (error) {
           worker = null;
           rejectPending = null;
@@ -70,7 +71,7 @@
       button.disabled = true;
       status.textContent = "Preparing Analyse PDF…";
       try {
-        const analysisFits = await calculateFits(target, references);
+        const analysisFits = await calculateFits(target, references, context.minimumFitWeight);
         if (currentRequest !== request) return;
         const report = root.G25ReportPdf.buildAnalyseReport({ target, references, analysisFits,
           referenceLabel: context.referenceLabel });

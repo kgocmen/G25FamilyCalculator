@@ -41,6 +41,7 @@ test('Analyse export uses a 2-way-only worker and downloads the Analyse PDF', as
   const button = elements.get('analyse-export');
   assert.equal(button.disabled, true);
   state.target = { label: 'My sample', values: Array(25).fill(0) };
+  state.minimumFitWeight = 0.05;
   api.update(true);
   assert.equal(button.disabled, false);
   const pending = button.listeners.click();
@@ -48,6 +49,7 @@ test('Analyse export uses a 2-way-only worker and downloads the Analyse PDF', as
   assert.match(workers[0].url.pathname, /report_analysis_worker\.js$/);
   assert.equal(workers[0].input.target.label, 'My sample');
   assert.equal(workers[0].input.references.length, 1);
+  assert.equal(workers[0].input.minimumFitWeight, .05);
   workers[0].onmessage({ data: { type: 'result', fits: {
     relaxedModern: [], relaxedAncient: [], strictModern: [],
   } } });

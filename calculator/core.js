@@ -55,6 +55,13 @@
     return Math.hypot(...first.map((value, index) => value - second[index])) * 100;
   }
 
+  function fitMeetsMinimum(fit, minimum = 0) {
+    if (!minimum) return true;
+    const parts = fit.samples || fit.parts || fit.components || fit.groups || [];
+    return parts.filter((part) => part.weight > 0)
+      .every((part) => part.weight + 1e-10 >= minimum);
+  }
+
   const g25DistanceColors = [
     "#71B87D", "#3D9B56", "#1E6B39", "#D8790B", "#C73535", "#2D65B8",
   ];
@@ -483,7 +490,7 @@
     return [csvLabel, ...values.map((value) => formatNumber(value, decimals))].join(",");
   }
 
-  const api = { optimiseFamily, ancestorWeights, calculate, calculateComparison, closestMatches, distance,
+  const api = { optimiseFamily, ancestorWeights, calculate, calculateComparison, closestMatches, distance, fitMeetsMinimum,
     g25DistanceColor, estimateChildFromKnown, excludeTargetReferences, visibleRemainingAdmixture,
     formatLine, missingAncestorLabel, nearestMatches, parseLine, prepareMatches, rankMatches,
     remainingAdmixture, summarizeRemainingAdmixture, resultLabel };

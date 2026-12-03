@@ -17,10 +17,10 @@
   <script defer src="turkish_mixed_pca_references.js?v=20261022-2"></script>
   <script defer src="turkish_medieval_references.js?v=20261022-2"></script>
   <script defer src="neolithic_references.js?v=20261116-1"></script>
-  <script defer src="core.js?v=20261201-1"></script>
-  <script defer src="mixture.js?v=20261111-1"></script>
+  <script defer src="core.js?v=20261203-1"></script>
+  <script defer src="mixture.js?v=20261203-1"></script>
   <script defer src="medieval.js?v=20261027-4"></script>
-  <script defer src="neolithic.js?v=20261126-1"></script>
+  <script defer src="neolithic.js?v=20261203-1"></script>
   <script defer src="visualise.js?v=20261202-1"></script>
   <script defer src="clusters.js?v=20261020-1"></script>
   <script defer src="pca.js?v=20261104-1"></script>
@@ -36,9 +36,9 @@
   <script defer src="illustrative_references.js?v=20261126-1"></script>
   <script defer src="illustrative_native_references.js?v=20261126-1"></script>
   <script defer src="report_pdf.js?v=20261202-3"></script>
-  <script defer src="analyse_pdf.js?v=20261125-1"></script>
-  <script defer src="raw_data_ui.js?v=20261125-1"></script>
-  <script defer src="app.js?v=20261202-10"></script>
+  <script defer src="analyse_pdf.js?v=20261203-1"></script>
+  <script defer src="raw_data_ui.js?v=20261203-1"></script>
+  <script defer src="app.js?v=20261203-1"></script>
 </head>
 <body>
   <main class="shell">
@@ -622,6 +622,15 @@
         <select id="illustrative-space" aria-label="Coordinate space">
           <option value="g25">G25</option>
           <option value="illustrative">Illustrative</option>
+        </select>
+      </label>
+      <label class="reference-switch-option">
+        <span class="reference-switch-label">Restrict fitting</span>
+        <select id="restrict-fitting" aria-label="Restrict fitting">
+          <option value="0" selected>None</option>
+          <option value="0.03">3%</option>
+          <option value="0.05">5%</option>
+          <option value="0.1">10%</option>
         </select>
       </label>
       <label class="reference-switch-option switch-label">
